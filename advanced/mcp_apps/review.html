@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Case Review · MCP App</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --card: #ffffff;
+      --border: #d9e2ec;
+      --text: #102a43;
+      --muted: #486581;
+      --accent: #1d4ed8;
+      --ok-bg: #e6f4ea;
+      --ok-fg: #137333;
+      --warn-bg: #fef7e0;
+      --warn-fg: #b06000;
+      --err-bg: #fce8e6;
+      --err-fg: #c5221f;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .title {
+      font-size: 18px;
+      font-weight: 700;
+      margin: 0;
+    }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #e0ecff;
+      color: #1e40af;
+    }
+    .badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge.err { background: var(--err-bg); color: var(--err-fg); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h2 {
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      margin: 0 0 10px 0;
+    }
+    .metric {
+      font-size: 24px;
+      font-weight: 700;
+      margin: 2px 0 6px 0;
+    }
+    .sub { font-size: 13px; color: var(--muted); }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #f0f4f8;
+      padding: 1px 5px;
+      border-radius: 4px;
+      word-break: break-all;
+    }
+    .flag-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    select, button {
+      font-size: 13px;
+      padding: 7px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+    .status-msg { font-size: 13px; color: var(--ok-fg); font-weight: 600; }
+    .status-msg.err { color: var(--err-fg); }
+    .empty { color: var(--muted); font-size: 13px; font-style: italic; }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <div class="header">
+      <h1 class="title" id="case-title">Case Review · Waiting for host tool-result...</h1>
+      <div class="badges" id="header-badges"></div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Assessment</h2>
+        <div class="metric" id="primary-issue">—</div>
+        <div class="sub" id="assessment-meta">Status: — · Confidence: —</div>
+      </div>
+      <div class="card">
+        <h2>Financial Resolution</h2>
+        <div class="metric" id="refund-total">R$ 0.00</div>
+        <div class="sub" id="refund-lines-summary">No refund lines</div>
+      </div>
+      <div class="card">
+        <h2>Responsible Parties & Conflicts</h2>
+        <div class="sub" id="parties-summary">—</div>
+        <div class="sub" id="conflicts-summary" style="margin-top: 6px;">—</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Operator Review · Flag Case (app-only tool)</h2>
+      <div class="flag-bar">
+        <select id="reason-select" aria-label="Flag reason code">
+          <option value="HIGH_REFUND_AMOUNT">HIGH_REFUND_AMOUNT</option>
+          <option value="DATA_CONFLICT_REVIEW">DATA_CONFLICT_REVIEW</option>
+          <option value="LOW_CONFIDENCE_CHECK">LOW_CONFIDENCE_CHECK</option>
+          <option value="EVIDENCE_UNLINKED">EVIDENCE_UNLINKED</option>
+          <option value="MANUAL_AUDIT_REQUIRED">MANUAL_AUDIT_REQUIRED</option>
+        </select>
+        <button id="flag-btn" type="button" disabled>Flag case for review</button>
+        <span id="flag-status" class="status-msg"></span>
+      </div>
+      <div id="existing-flags" class="sub" style="margin-top: 8px;"></div>
+    </div>
+
+    <div class="card">
+      <h2>Evidence Provenance (Cited vs Trace tool_result_consumed)</h2>
+      <div id="evidence-container" class="empty">No evidence loaded.</div>
+    </div>
+
+    <div class="card">
+      <h2>Multi-Agent Timeline Trace</h2>
+      <div id="timeline-container" class="empty">No trace events loaded.</div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      let nextId = 1;
+      const pending = new Map();
+      let currentCaseId = null;
+
+      function postToHost(msg) {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage(msg, "*");
+        }
+      }
+
+      function sendRequest(method, params) {
+        const id = nextId++;
+        return new Promise((resolve, reject) => {
+          pending.set(id, { resolve, reject });
+          postToHost({ jsonrpc: "2.0", id: id, method: method, params: params });
+        });
+      }
+
+      function sendNotification(method, params) {
+        postToHost({ jsonrpc: "2.0", method: method, params: params });
+      }
+
+      function notifySize() {
+        const rect = document.documentElement.getBoundingClientRect();
+        const height = Math.ceil(document.body.scrollHeight + 16);
+        const width = Math.ceil(rect.width || window.innerWidth);
+        sendNotification("ui/notifications/size-changed", { width: width, height: height });
+      }
+
+      function clearEl(el) {
+        while (el.firstChild) {
+          el.removeChild(el.firstChild);
+        }
+      }
+
+      function makeBadge(text, kind) {
+        const span = document.createElement("span");
+        span.className = kind ? "badge " + kind : "badge";
+        span.textContent = text;
+        return span;
+      }
+
+      function makeCode(text) {
+        const c = document.createElement("code");
+        c.textContent = text;
+        return c;
+      }
+
+      function renderFlags(flags) {
+        const el = document.getElementById("existing-flags");
+        clearEl(el);
+        if (!flags || flags.length === 0) {
+          el.textContent = "Flags recorded: none";
+          return;
+        }
+        el.textContent = "Flags recorded (" + flags.length + "): ";
+        flags.forEach((f, idx) => {
+          if (idx > 0) el.appendChild(document.createTextNode(", "));
+          el.appendChild(makeBadge(f.reason_code, "warn"));
+        });
+      }
+
+      function renderCase(data) {
+        if (!data || !data.case_id) return;
+        currentCaseId = data.case_id;
+        document.getElementById("flag-btn").disabled = false;
+        document.getElementById("case-title").textContent = "Case Review · " + data.case_id;
+
+        const badges = document.getElementById("header-badges");
+        clearEl(badges);
+        const assessment = data.assessment || {};
+        const status = assessment.case_status || "unknown";
+        const statusKind = status === "action_required" ? "warn" : (status === "no_action" ? "ok" : "err");
+        badges.appendChild(makeBadge(status, statusKind));
+        if (data.data_conflicts && data.data_conflicts.length > 0) {
+          badges.appendChild(makeBadge("DATA CONFLICT (" + data.data_conflicts.length + ")", "warn"));
+        }
+        if (data.unlinked_evidence_refs && data.unlinked_evidence_refs.length > 0) {
+          badges.appendChild(makeBadge("UNLINKED EVIDENCE (" + data.unlinked_evidence_refs.length + ")", "err"));
+        }
+
+        document.getElementById("primary-issue").textContent = assessment.primary_issue || "—";
+        const conf = typeof assessment.confidence === "number" ? assessment.confidence.toFixed(2) : "—";
+        document.getElementById("assessment-meta").textContent =
+          "Status: " + status + " · Confidence: " + conf;
+
+        const fin = data.financial_resolution || {};
+        const total = typeof fin.recommended_refund_brl === "number" ? fin.recommended_refund_brl.toFixed(2) : "0.00";
+        document.getElementById("refund-total").textContent = "R$ " + total;
+        const lines = fin.refund_lines || [];
+        const linesSummary = document.getElementById("refund-lines-summary");
+        if (lines.length === 0) {
+          linesSummary.textContent = "No refund lines";
+        } else {
+          linesSummary.textContent = lines
+            .map((l) => l.reason_code + ": R$ " + Number(l.amount_brl).toFixed(2) + " (" + (l.entity_id || "n/a") + ")")
+            .join(" | ");
+        }
+
+        const parties = data.responsible_parties || [];
+        document.getElementById("parties-summary").textContent =
+          "Responsible: " + (parties.length
+            ? parties.map((p) => p.party_type + (p.party_id ? " (" + p.party_id + ")" : "")).join(", ")
+            : "none");
+
+        const conflicts = data.data_conflicts || [];
+        document.getElementById("conflicts-summary").textContent =
+          "Conflicts: " + (conflicts.length
+            ? conflicts.map((c) => c.field + " [" + c.sources.join(" vs ") + " -> " + c.selected_source + "]").join("; ")
+            : "none");
+
+        renderFlags(data.flags || []);
+
+        // Evidence table
+        const evWrap = document.getElementById("evidence-container");
+        clearEl(evWrap);
+        const evList = data.evidence_refs || [];
+        if (evList.length === 0) {
+          evWrap.className = "empty";
+          evWrap.textContent = "No evidence_refs cited.";
+        } else {
+          evWrap.className = "";
+          const tbl = document.createElement("table");
+          const thead = document.createElement("thead");
+          const hr = document.createElement("tr");
+          ["Evidence Ref", "Consumed By (Agent)", "Tools", "Link Status"].forEach((label) => {
+            const th = document.createElement("th");
+            th.textContent = label;
+            hr.appendChild(th);
+          });
+          thead.appendChild(hr);
+          tbl.appendChild(thead);
+          const tbody = document.createElement("tbody");
+          evList.forEach((item) => {
+            const tr = document.createElement("tr");
+            const tdRef = document.createElement("td");
+            tdRef.appendChild(makeCode(item.evidence_ref));
+            const tdActors = document.createElement("td");
+            tdActors.textContent = item.linked ? item.actors.join(", ") : "không liên kết";
+            const tdTools = document.createElement("td");
+            tdTools.textContent = item.tools && item.tools.length ? item.tools.join(", ") : "—";
+            const tdStat = document.createElement("td");
+            tdStat.appendChild(makeBadge(item.linked ? "LINKED" : "không liên kết", item.linked ? "ok" : "err"));
+            tr.appendChild(tdRef);
+            tr.appendChild(tdActors);
+            tr.appendChild(tdTools);
+            tr.appendChild(tdStat);
+            tbody.appendChild(tr);
+          });
+          tbl.appendChild(tbody);
+          evWrap.appendChild(tbl);
+        }
+
+        // Timeline table
+        const tlWrap = document.getElementById("timeline-container");
+        clearEl(tlWrap);
+        const timeline = data.timeline || [];
+        if (timeline.length === 0) {
+          tlWrap.className = "empty";
+          tlWrap.textContent = "No trace events found.";
+        } else {
+          tlWrap.className = "";
+          const tbl = document.createElement("table");
+          const thead = document.createElement("thead");
+          const hr = document.createElement("tr");
+          ["Time (UTC)", "Actor", "Event", "Target / Tool", "Decision Code"].forEach((label) => {
+            const th = document.createElement("th");
+            th.textContent = label;
+            hr.appendChild(th);
+          });
+          thead.appendChild(hr);
+          tbl.appendChild(thead);
+          const tbody = document.createElement("tbody");
+          timeline.forEach((ev) => {
+            const tr = document.createElement("tr");
+            const tdTime = document.createElement("td");
+            tdTime.textContent = (ev.occurred_at || "").replace("T", " ").replace("Z", "");
+            const tdActor = document.createElement("td");
+            tdActor.appendChild(makeCode(ev.actor || ""));
+            const tdType = document.createElement("td");
+            tdType.textContent = ev.event_type || "";
+            const tdTarget = document.createElement("td");
+            tdTarget.textContent = ev.tool_name || ev.target || "—";
+            const tdCode = document.createElement("td");
+            tdCode.textContent = ev.decision_code || "—";
+            tr.appendChild(tdTime);
+            tr.appendChild(tdActor);
+            tr.appendChild(tdType);
+            tr.appendChild(tdTarget);
+            tr.appendChild(tdCode);
+            tbody.appendChild(tr);
+          });
+          tbl.appendChild(tbody);
+          tlWrap.appendChild(tbl);
+        }
+
+        notifySize();
+      }
+
+      document.getElementById("flag-btn").addEventListener("click", async () => {
+        if (!currentCaseId) return;
+        const reason = document.getElementById("reason-select").value;
+        const statusEl = document.getElementById("flag-status");
+        const btn = document.getElementById("flag-btn");
+        btn.disabled = true;
+        statusEl.className = "status-msg";
+        statusEl.textContent = "Submitting flag...";
+        try {
+          const res = await sendRequest("tools/call", {
+            name: "flag_case",
+            arguments: { case_id: currentCaseId, reason_code: reason }
+          });
+          const sc = (res && res.structuredContent) || {};
+          if (res && res.isError) {
+            statusEl.className = "status-msg err";
+            statusEl.textContent = "Flag failed.";
+          } else {
+            statusEl.textContent = sc.already_flagged
+              ? "Already flagged (" + reason + ") — idempotent."
+              : "Flagged (" + reason + ") saved to review/flags.jsonl.";
+            if (sc.flags) renderFlags(sc.flags);
+          }
+        } catch (err) {
+          statusEl.className = "status-msg err";
+          statusEl.textContent = "Error: " + String(err && err.message ? err.message : err);
+        } finally {
+          btn.disabled = false;
+          notifySize();
+        }
+      });
+
+      window.addEventListener("message", (event) => {
+        // Security constraint: only accept messages from the parent host window.
+        if (event.source !== window.parent) return;
+        const msg = event.data;
+        if (!msg || msg.jsonrpc !== "2.0") return;
+
+        if (msg.id !== undefined && pending.has(msg.id)) {
+          const handler = pending.get(msg.id);
+          pending.delete(msg.id);
+          if (msg.error) {
+            handler.reject(new Error(msg.error.message || "JSON-RPC error"));
+          } else {
+            handler.resolve(msg.result);
+          }
+          return;
+        }
+
+        if (msg.method === "ui/notifications/tool-input") {
+          const args = (msg.params && msg.params.arguments) || {};
+          if (args.case_id) {
+            document.getElementById("case-title").textContent = "Loading " + args.case_id + "...";
+            document.getElementById("flag-status").textContent = "";
+          }
+        } else if (msg.method === "ui/notifications/tool-result") {
+          const sc = msg.params && msg.params.structuredContent;
+          if (sc) renderCase(sc);
+        }
+      });
+
+      async function boot() {
+        try {
+          await sendRequest("ui/initialize", {
+            protocolVersion: "2026-01-26",
+            appInfo: { name: "case-review-ui", version: "0.1.0" },
+            appCapabilities: {}
+          });
+          sendNotification("ui/notifications/initialized", {});
+          notifySize();
+        } catch (_err) {
+          // Running standalone outside a host.
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

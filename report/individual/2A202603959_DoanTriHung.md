@@ -111,4 +111,30 @@ AI đã dùng (công cụ, cho phần nào), tài liệu đã đọc, người �
 
 ## 6. Bonus (nếu làm)
 
-Không thực hiện phần bonus (MCP Apps / AG-UI); tập trung hoàn thiện và kiểm chứng đầy đủ phần bắt buộc.
+Đã hoàn thiện cả **2 bài tập nâng cao** trong thư mục `advanced/` (hướng dẫn chạy chi tiết tại [advanced/README.md](../../advanced/README.md)), không sửa `src/student_agent/workflow.py` và không trộn dữ liệu demo vào bài nộp chính.
+
+### 6.1 Bài 1 · MCP Apps (`advanced/mcp_apps/`)
+
+- **Thành phần:** MCP server `case-review` ([server.py](../../advanced/mcp_apps/server.py)), giao diện tự chứa [review.html](../../advanced/mcp_apps/review.html) (`text/html;profile=mcp-app`, JSON-RPC `postMessage` chỉ nhận `event.source === window.parent`, chỉ dùng `textContent`, không CDN) và web host iframe sandbox ([host_demo.py](../../advanced/mcp_apps/host_demo.py)).
+- **Tiêu chí đạt được:**
+  - `list_tools` khai báo `review_case` (`_meta.ui.resourceUri = "ui://case-review/review.html"`), `flag_case` (`_meta.ui.visibility = ["app"]`), `list_cases` và `list_flagged`.
+  - `review_case` kiểm tra chéo `evidence_refs` với `tool_result_consumed` trong trace để gắn cờ `"không liên kết"` khi thiếu liên kết.
+  - Validate `case_id` bằng `CASE_ID_PATTERN` (chặn `../secrets`) và `reason_code` theo `^[A-Z][A-Z0-9_]{2,79}$`.
+  - `flag_case` ghi idempotent vào `review/flags.jsonl`, chỉ đọc trên `outputs/` và `traces/`.
+- **Kiểm thử in-process (`mcp.Client`):** `pytest -q advanced/mcp_apps/test_case_review.py` → **4 passed**.
+- **Cách chạy demo:** `python advanced/mcp_apps/host_demo.py` rồi mở `http://127.0.0.1:8012` (đã duyệt 3 case `L3A_MOCK_004`, `L3A_MOCK_007`, `L3A_MOCK_022` và đánh dấu `L3A_MOCK_022` với `DATA_CONFLICT_REVIEW`).
+
+![MCP Apps Case Review UI](../../advanced/screenshots/mcp-apps-case-review.png)
+
+### 6.2 Bài 2 · AG-UI (`advanced/ag_ui/`)
+
+- **Thành phần:** Backend SSE (`ag-ui-protocol 1.0`, [app.py](../../advanced/ag_ui/app.py)) dùng `ObservingGateway` và `ObservingTrace` bọc `solve_case` (ghi trace demo riêng tại `traces/agui-trace.jsonl`), cùng frontend 2 khung tự parse SSE + JSON Patch ([index.html](../../advanced/ag_ui/index.html)).
+- **Tiêu chí đạt được:**
+  - Đúng thứ tự sự kiện `RUN_STARTED` → `STATE_SNAPSHOT` → `STEP_STARTED`/`STEP_FINISHED` & `TOOL_CALL_START`/`ARGS`/`END`/`RESULT` (chỉ gửi `{evidence_ref, domain, found, retries}`, không lộ toàn bộ dữ liệu) & `STATE_DELTA` → `TEXT_MESSAGE_START`/`CONTENT`/`END` → `RUN_FINISHED`.
+  - Áp tuần tự `STATE_SNAPSHOT` + mọi `STATE_DELTA` tái dựng đúng `status = "done"`, `output.case_id` và đầy đủ 6 loại sự kiện trace (`case_received`, `task_assigned`, `tool_result_consumed`, `handoff`, `verification_completed`, `case_finalized`).
+  - Chat tiếp theo trong cùng `threadId` trả lời hoàn toàn từ `output` đã có (`"Hoàn bao nhiêu?"`, `"Ai chịu trách nhiệm?"`, `"Bằng chứng nào?"`).
+  - Solver ném ngoại lệ (như `NotImplementedError`) kết thúc ngay bằng `RUN_ERROR`, không treo stream.
+- **Kiểm thử thứ tự sự kiện:** `pytest -q advanced/ag_ui/test_agui.py` → **2 passed** (bao gồm giả lập lỗi 503 retry trên `get_shipment`).
+- **Cách chạy demo:** chạy `day24 mock-server --fault-rate 0.05` rồi `python advanced/ag_ui/app.py` và mở `http://127.0.0.1:8013`.
+
+![AG-UI Timeline and Chat UI](../../advanced/screenshots/ag-ui-timeline-chat.png)

@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AG-UI · Real-Time Multi-Agent Investigation & Chat</title>
+  <style>
+    :root {
+      --bg: #f1f5f9;
+      --panel: #ffffff;
+      --dark: #0f172a;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #2563eb;
+      --ok-bg: #dcfce7;
+      --ok-fg: #166534;
+      --warn-bg: #fef3c7;
+      --warn-fg: #92400e;
+      --err-bg: #fee2e2;
+      --err-fg: #991b1b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--dark);
+      color: #f8fafc;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 17px; }
+    header .sub { font-size: 12px; color: #94a3b8; }
+    .controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    select, input, button {
+      font-size: 13px;
+      padding: 7px 11px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+    }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #e2e8f0;
+      color: #0f172a;
+      border-color: #cbd5e1;
+      font-weight: 500;
+    }
+    button:disabled { opacity: 0.55; cursor: default; }
+    .layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 16px;
+      padding: 16px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .pane {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .pane h2 {
+      margin: 0;
+      font-size: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #e0ecff;
+      color: #1e40af;
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .pill.warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .pill.err { background: var(--err-bg); color: var(--err-fg); }
+    .steps-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .section-title {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+      margin-top: 4px;
+    }
+    .box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      background: #f8fafc;
+      font-size: 13px;
+    }
+    .tool-row, .tl-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 12px;
+    }
+    .tool-row:last-child, .tl-row:last-child { border-bottom: none; }
+    code {
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 11px;
+      background: #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .chat-log {
+      flex: 1;
+      min-height: 360px;
+      max-height: 560px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      background: #f8fafc;
+    }
+    .msg {
+      padding: 9px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      line-height: 1.45;
+      max-width: 92%;
+      white-space: pre-wrap;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #fff;
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .msg.error {
+      align-self: flex-start;
+      background: var(--err-bg);
+      color: var(--err-fg);
+      border: 1px solid #fca5a5;
+    }
+    .quick-qs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chat-form {
+      display: flex;
+      gap: 8px;
+    }
+    .chat-form input { flex: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>AG-UI · Multi-Agent Investigation & Grounded Chat</h1>
+      <div class="sub" id="thread-label">SSE stream (ag-ui-protocol 1.0) · Thread: —</div>
+    </div>
+    <div class="controls">
+      <select id="case-select" aria-label="Select case"></select>
+      <button id="run-btn" type="button">Run Investigation</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <section class="pane">
+      <h2>
+        <span>1. Investigation Timeline (Live SSE + JSON Patch)</span>
+        <span id="run-status" class="pill">IDLE</span>
+      </h2>
+
+      <div class="section-title">Agent Steps (STEP_STARTED / STEP_FINISHED)</div>
+      <div id="steps-bar" class="steps-bar"></div>
+
+      <div class="section-title">MCP Tool Calls (TOOL_CALL_* with retry count)</div>
+      <div id="tools-box" class="box">Chưa có tool call.</div>
+
+      <div class="section-title">Final Conclusion (STATE_DELTA /output)</div>
+      <div id="output-box" class="box">Chọn một case và nhấn "Run Investigation".</div>
+
+      <div class="section-title">Observable Trace Timeline (STATE_DELTA /timeline/-)</div>
+      <div id="timeline-box" class="box">Chưa có sự kiện trace.</div>
+    </section>
+
+    <section class="pane">
+      <h2>
+        <span>2. Grounded Follow-up Chat</span>
+        <span class="pill ok">Output-only</span>
+      </h2>
+      <div class="quick-qs">
+        <button class="secondary quick-q" type="button" data-q="Hoàn bao nhiêu?">Hoàn bao nhiêu?</button>
+        <button class="secondary quick-q" type="button" data-q="Ai chịu trách nhiệm?">Ai chịu trách nhiệm?</button>
+        <button class="secondary quick-q" type="button" data-q="Bằng chứng nào?">Bằng chứng nào?</button>
+        <button class="secondary quick-q" type="button" data-q="Có xung đột dữ liệu không?">Có xung đột dữ liệu không?</button>
+      </div>
+      <div id="chat-log" class="chat-log"></div>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" type="text" placeholder="Hỏi tiếp về kết quả điều tra..." autocomplete="off" />
+        <button id="send-btn" type="submit">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      let threadId = "thr_" + Math.random().toString(36).slice(2, 10);
+      let state = { case_id: null, status: "idle", timeline: [], output: null };
+      const steps = new Map();
+      const toolCalls = new Map();
+      const chatMessages = new Map();
+
+      document.getElementById("thread-label").textContent =
+        "SSE stream (ag-ui-protocol 1.0) · Thread: " + threadId;
+
+      function clearEl(el) {
+        while (el.firstChild) el.removeChild(el.firstChild);
+      }
+
+      function applyPatch(target, ops) {
+        for (const op of ops) {
+          if (op.op === "add" && op.path === "/timeline/-") {
+            if (!Array.isArray(target.timeline)) target.timeline = [];
+            target.timeline.push(op.value);
+          } else if (op.op === "replace" && op.path === "/output") {
+            target.output = op.value;
+          } else if (op.op === "replace" && op.path === "/status") {
+            target.status = op.value;
+          }
+        }
+      }
+
+      function renderSteps() {
+        const bar = document.getElementById("steps-bar");
+        clearEl(bar);
+        steps.forEach((st, name) => {
+          const span = document.createElement("span");
+          span.className = "pill " + (st === "done" ? "ok" : "warn");
+          span.textContent = name + ": " + st.toUpperCase();
+          bar.appendChild(span);
+        });
+      }
+
+      function renderToolCalls() {
+        const box = document.getElementById("tools-box");
+        clearEl(box);
+        if (toolCalls.size === 0) {
+          box.textContent = "Chưa có tool call.";
+          return;
+        }
+        toolCalls.forEach((tc) => {
+          const row = document.createElement("div");
+          row.className = "tool-row";
+          const left = document.createElement("div");
+          const code = document.createElement("code");
+          code.textContent = tc.name;
+          left.appendChild(code);
+          left.appendChild(document.createTextNode(" " + (tc.args || "")));
+
+          const right = document.createElement("div");
+          if (tc.result) {
+            if (tc.result.retries > 0) {
+              const rBadge = document.createElement("span");
+              rBadge.className = "pill warn";
+              rBadge.textContent = "RETRY x" + tc.result.retries;
+              right.appendChild(rBadge);
+              right.appendChild(document.createTextNode(" "));
+            }
+            const badge = document.createElement("span");
+            badge.className = "pill " + (tc.result.error ? "err" : "ok");
+            badge.textContent = tc.result.error
+              ? "ERROR: " + tc.result.error
+              : (tc.result.domain + " · " + tc.result.evidence_ref.slice(0, 18) + "…");
+            right.appendChild(badge);
+          } else {
+            const p = document.createElement("span");
+            p.className = "pill warn";
+            p.textContent = "RUNNING";
+            right.appendChild(p);
+          }
+          row.appendChild(left);
+          row.appendChild(right);
+          box.appendChild(row);
+        });
+      }
+
+      function renderState() {
+        const statusEl = document.getElementById("run-status");
+        statusEl.textContent = String(state.status || "idle").toUpperCase();
+        statusEl.className = "pill " + (state.status === "done" ? "ok" : (state.status === "error" ? "err" : "warn"));
+
+        const outBox = document.getElementById("output-box");
+        clearEl(outBox);
+        if (state.output) {
+          const o = state.output;
+          const a = o.assessment || {};
+          const f = o.financial_resolution || {};
+          const lines = [
+            "Case: " + o.case_id + " · Issue: " + a.primary_issue,
+            "Status: " + a.case_status + " · Confidence: " + a.confidence,
+            "Refund: R$ " + Number(f.recommended_refund_brl || 0).toFixed(2) + " BRL",
+            "Evidence refs: " + (o.evidence_refs || []).length + " · Conflicts: " + (o.data_conflicts || []).length
+          ];
+          lines.forEach((line) => {
+            const d = document.createElement("div");
+            d.textContent = line;
+            outBox.appendChild(d);
+          });
+        } else {
+          outBox.textContent = state.case_id ? "Investigating " + state.case_id + "..." : "Chọn một case để điều tra.";
+        }
+
+        const tlBox = document.getElementById("timeline-box");
+        clearEl(tlBox);
+        const tl = state.timeline || [];
+        if (tl.length === 0) {
+          tlBox.textContent = "Chưa có sự kiện trace.";
+        } else {
+          tl.forEach((ev) => {
+            const row = document.createElement("div");
+            row.className = "tl-row";
+            const left = document.createElement("div");
+            const c = document.createElement("code");
+            c.textContent = ev.actor;
+            left.appendChild(c);
+            left.appendChild(document.createTextNode(" → " + ev.event_type + (ev.tool_name ? " (" + ev.tool_name + ")" : "")));
+            const right = document.createElement("div");
+            right.textContent = ev.decision_code || (ev.evidence_refs && ev.evidence_refs[0] ? ev.evidence_refs[0].slice(0, 18) + "…" : "");
+            row.appendChild(left);
+            row.appendChild(right);
+            tlBox.appendChild(row);
+          });
+        }
+      }
+
+      function appendChatBubble(role, text, msgId) {
+        const log = document.getElementById("chat-log");
+        const div = document.createElement("div");
+        div.className = "msg " + role;
+        div.textContent = text;
+        log.appendChild(div);
+        log.scrollTop = log.scrollHeight;
+        if (msgId) chatMessages.set(msgId, div);
+        return div;
+      }
+
+      async function sendAgui(payload) {
+        const resp = await fetch("/api/agui", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
+          body: JSON.stringify(payload)
+        });
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const chunks = buffer.split("\n\n");
+          buffer = chunks.pop() || "";
+          for (const chunk of chunks) {
+            const dataLines = chunk
+              .split("\n")
+              .filter((l) => l.startsWith("data:"))
+              .map((l) => l.slice(5).trim());
+            if (!dataLines.length) continue;
+            const ev = JSON.parse(dataLines.join("\n"));
+            handleEvent(ev);
+          }
+        }
+      }
+
+      function handleEvent(ev) {
+        const t = ev.type;
+        if (t === "STATE_SNAPSHOT") {
+          state = ev.snapshot;
+          renderState();
+        } else if (t === "STATE_DELTA") {
+          applyPatch(state, ev.delta || []);
+          renderState();
+        } else if (t === "STEP_STARTED") {
+          steps.set(ev.stepName, "running");
+          renderSteps();
+        } else if (t === "STEP_FINISHED") {
+          steps.set(ev.stepName, "done");
+          renderSteps();
+        } else if (t === "TOOL_CALL_START") {
+          toolCalls.set(ev.toolCallId, { name: ev.toolCallName, args: "", result: null });
+          renderToolCalls();
+        } else if (t === "TOOL_CALL_ARGS") {
+          const tc = toolCalls.get(ev.toolCallId);
+          if (tc) tc.args += ev.delta || "";
+          renderToolCalls();
+        } else if (t === "TOOL_CALL_RESULT") {
+          const tc = toolCalls.get(ev.toolCallId);
+          if (tc) {
+            try { tc.result = JSON.parse(ev.content); } catch (_) { tc.result = { error: ev.content }; }
+          }
+          renderToolCalls();
+        } else if (t === "TEXT_MESSAGE_START") {
+          appendChatBubble("assistant", "", ev.messageId);
+        } else if (t === "TEXT_MESSAGE_CONTENT") {
+          const div = chatMessages.get(ev.messageId);
+          if (div) {
+            div.textContent += ev.delta || "";
+            const log = document.getElementById("chat-log");
+            log.scrollTop = log.scrollHeight;
+          }
+        } else if (t === "RUN_ERROR") {
+          state.status = "error";
+          renderState();
+          appendChatBubble("error", "RUN_ERROR: " + (ev.message || "unknown error"));
+        }
+      }
+
+      async function runInvestigation(caseId) {
+        steps.clear();
+        toolCalls.clear();
+        renderSteps();
+        renderToolCalls();
+        document.getElementById("run-btn").disabled = true;
+        appendChatBubble("user", "Điều tra case " + caseId);
+        try {
+          await sendAgui({
+            threadId: threadId,
+            runId: "run_" + Math.random().toString(36).slice(2, 10),
+            state: {},
+            messages: [{ id: "u_" + Date.now(), role: "user", content: "Investigate " + caseId }],
+            tools: [],
+            context: [],
+            forwardedProps: { mode: "investigate", case_id: caseId }
+          });
+        } finally {
+          document.getElementById("run-btn").disabled = false;
+        }
+      }
+
+      async function askFollowup(text) {
+        if (!text.trim()) return;
+        appendChatBubble("user", text);
+        await sendAgui({
+          threadId: threadId,
+          runId: "run_" + Math.random().toString(36).slice(2, 10),
+          state: state,
+          messages: [{ id: "u_" + Date.now(), role: "user", content: text }],
+          tools: [],
+          context: [],
+          forwardedProps: { mode: "chat" }
+        });
+      }
+
+      document.getElementById("run-btn").addEventListener("click", () => {
+        const cid = document.getElementById("case-select").value;
+        if (cid) runInvestigation(cid);
+      });
+
+      document.getElementById("chat-form").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const input = document.getElementById("chat-input");
+        const q = input.value.trim();
+        if (!q) return;
+        input.value = "";
+        await askFollowup(q);
+      });
+
+      document.querySelectorAll(".quick-q").forEach((btn) => {
+        btn.addEventListener("click", () => askFollowup(btn.getAttribute("data-q") || ""));
+      });
+
+      async function loadCases() {
+        const pre = window.__AGUI_PRELOAD__ || null;
+        const list = pre ? (pre.cases || []) : ((await (await fetch("/api/cases")).json()).cases || []);
+        const sel = document.getElementById("case-select");
+        const featured = ["L3A_MOCK_022", "L3A_MOCK_007", "L3A_MOCK_004", "L3A_MOCK_001"];
+        const ordered = [
+          ...list.filter((c) => featured.includes(c.case_id)),
+          ...list.filter((c) => !featured.includes(c.case_id))
+        ];
+        ordered.forEach((c) => {
+          const opt = document.createElement("option");
+          opt.value = c.case_id;
+          opt.textContent = c.case_id + " — " + (c.customer_message || "").slice(0, 52);
+          sel.appendChild(opt);
+        });
+        if (pre) {
+          threadId = pre.thread_id || threadId;
+          document.getElementById("thread-label").textContent =
+            "SSE stream (ag-ui-protocol 1.0) · Thread: " + threadId;
+          sel.value = pre.case_id;
+          appendChatBubble("user", "Điều tra case " + pre.case_id);
+          for (const ev of pre.investigate_events || []) handleEvent(ev);
+          for (const qa of pre.qa_runs || []) {
+            appendChatBubble("user", qa.question);
+            for (const ev of qa.events || []) handleEvent(ev);
+          }
+          return;
+        }
+        const params = new URLSearchParams(window.location.search);
+        const demoCase = params.get("demo");
+        if (demoCase) {
+          sel.value = demoCase;
+          await runInvestigation(demoCase);
+          await askFollowup("Hoàn bao nhiêu?");
+          await askFollowup("Ai chịu trách nhiệm?");
+        }
+      }
+
+      loadCases();
+    })();
+  </script>
+</body>
+</html>
