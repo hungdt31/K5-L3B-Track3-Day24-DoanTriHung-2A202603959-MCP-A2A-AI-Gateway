@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .resilience import ResilientGateway
@@ -22,5 +23,17 @@ async def solve_case(
     An optional LLM goes through ``llm_gateway.build_llm_gateway_from_env()`` and must always
     be given a rule-based ``fallback``.
     """
-    del case, gateway, trace
+    del trace
+    cid = case["case_id"]
+    order_id = case["referenced_order_ids"][0] if case.get("referenced_order_ids") else ""
+
+    order = await gateway.call("get_order", case_id=cid, order_id=order_id)
+    payments = await gateway.call("get_payments", case_id=cid, order_id=order_id)
+    shipment = await gateway.call("get_shipment", case_id=cid, order_id=order_id)
+
+    print(f"=== {cid} / order_id={order_id} ===")
+    print("get_order:", json.dumps(order, ensure_ascii=False, indent=2))
+    print("get_payments:", json.dumps(payments, ensure_ascii=False, indent=2))
+    print("get_shipment:", json.dumps(shipment, ensure_ascii=False, indent=2))
+
     raise NotImplementedError("Implement the L3A multi-agent workflow in solve_case()")
