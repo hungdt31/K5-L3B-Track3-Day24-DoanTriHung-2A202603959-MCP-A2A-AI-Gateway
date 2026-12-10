@@ -60,19 +60,35 @@ Một kịch bản naive crash hoặc gọi trùng, và cơ chế nào trong `re
 
 ## 3. Phân tích 3 case
 
-Mỗi case: lời khách nói gì, agent nào gọi tool nào, `evidence_ref` nào, kết luận và confidence.
+Mỗi case trích dẫn đúng `evidence_ref`, quyết định và `confidence` từ lần chạy cuối `--note "final"` (`fault=0`, `workflow_sha=a8a203b61bb7`).
 
 ### 3.1 Một case `insufficient_evidence`
 
-<điền case_id và phân tích>
+- **Case ID:** `L3A_MOCK_007` (kênh `chat`, `received_at = 2018-06-01T00:00:00Z`, `referenced_order_ids = ["17730abfa8d9d28e57620c6e99043790"]`).
+- **Lời khách:** *"I paid for order 17730abfa8d9d28e57620c6e99043790 and never heard back. What happened?"*
+- **Luồng agent & tool:** `coordinator` giao `LOOKUP_ORDER` cho `order-agent` → `order-agent` gọi `get_order(order_id="17730abfa8d9d28e57620c6e99043790")` và nhận kết quả `data.found = false` kèm cảnh báo `"entity not found in source system"` → ghi `tool_result_consumed` với `evidence_ref = ev_MOCK_9bukphmflTDN6wcM6hS1BmDsVbwyb5ws` → handoff `ORDER_NOT_FOUND` về `coordinator` → `verifier` kiểm 6 bất biến và ghi `verification_completed (PASS)`.
+- **Kết luận & lý do:** `primary_issue = "insufficient_evidence"`, `case_status = "needs_investigation"`, `confidence = 0.25`, `recommended_refund_brl = 0.0`, `affected_entities` để trống, `resolution_actions = ["ESCALATE_TO_MANUAL_REVIEW"]`. Kết luận này không phải `unsupported_claim` vì không có bằng chứng phủ định lời khách — mà chỉ có **bằng chứng của sự vắng mặt** (`found=false`) chứng minh đơn không tồn tại trong hệ thống nguồn. Do đó không được tự ý hoàn tiền hay đóng khiếu nại.
 
 ### 3.2 Một case có `data_conflicts`
 
-<điền case_id và phân tích>
+- **Case ID:** `L3A_MOCK_022` (kênh `email`, `received_at = 2017-05-19T18:30:02Z`, `referenced_order_ids = ["e6b23db78d4473c921fb9315e04b5c0f"]`).
+- **Lời khách:** *"Order e6b23db78d4473c921fb9315e04b5c0f arrived 11 days late. I want compensation."*
+- **Luồng agent & tool:**
+  1. `order-agent` gọi `get_order` (`ev_MOCK_sqeRfb902m8FDxmePuSaYB9p5uUt9Kus`) và `get_order_items` (`ev_MOCK_3XNLEMApiLjFOe4-BIgrGaxapxC4S5Sq`): đơn ở trạng thái `delivered`, gồm 2 item từ 2 seller (`c1d1ebb4745cc43cb6f05e9c8a705c9a`, `cac4c8e7b1ca6252d8f20b2fc1a2e4af`), `shipping_limit_date = 2017-04-26 21:01:54`, tổng phí vận chuyển `19.21 + 13.44 = 32.65 BRL`, `order_delivered_customer_date = 2017-05-17 09:30:02`, `order_estimated_delivery_date = 2017-05-12 00:00:00`.
+  2. `shipment-agent` gọi `get_shipment` (`ev_MOCK_01zANFUpyb9sDv2kuGiEe6X0J_pCWQw0`, `shp_11877dc23be99ccb`): ghi nhận `delivered_at = 2017-05-18 18:30:02` (khác với `2017-05-17 09:30:02` trong bảng `order`), `handed_to_carrier_at = 2017-05-04 11:36:47`.
+  3. `policy-agent` gọi `get_policy(topic="late_delivery")` (`ev_MOCK_Ch1xi-OmTim92iBEcysAuxWEhA7mVQoY`) và `get_policy(topic="data_sources")` (`ev_MOCK_quThoa1Rz9xiOpE_TDewiSZ0G6H46EyT`). Theo chính sách `data_sources`, dữ liệu tracking của hãng vận chuyển (`shipment`) là nguồn tin cậy hơn bảng `order`.
+  4. `verifier` xác nhận toàn bộ 5 ref, tổng tiền và entity đều hợp lệ (`verification_completed: PASS`).
+- **Kết luận & lý do:** Ghi nhận `data_conflicts = [{field: "delivered_at", sources: ["order", "shipment"], selected_source: "shipment", resolution_code: "AUTHORITATIVE_CARRIER_TRACKING"}]`. Theo nguồn `shipment`, đơn giao ngày `2017-05-18` (trễ 6 ngày lịch so với hạn `2017-05-12`, khác với con số 11 ngày khách khai), và thời điểm bàn giao `2017-05-04 11:36:47` muộn hơn `shipping_limit_date = 2017-04-26 21:01:54` → `primary_issue = "late_delivery_seller"`, `case_status = "action_required"`, `confidence = 0.92` (giảm 0.03 so với `0.95` của case không có xung đột nguồn), hoàn tổng phí ship `32.65 BRL`, bên chịu trách nhiệm là cả 2 seller.
 
 ### 3.3 Một case bạn làm sai hoặc không chắc
 
-<điền case_id, vì sao sai hoặc không chắc, sẽ sửa thế nào>
+- **Case ID:** `L3A_MOCK_004` (kênh `email`, `received_at = 2017-09-24T20:50:12Z`, `referenced_order_ids = ["cdcdab9c657011a188471120c6c6accf"]`).
+- **Lời khách:** *"My order cdcdab9c657011a188471120c6c6accf was canceled and I still haven't received my refund."*
+- **Sai lầm ban đầu (ở vòng Checkpoint 3, `workflow_sha=93672ba5a7f0`):** Ở bản đầu chỉ có `order-agent` và `payment-agent`, hệ thống thấy `order_status = "canceled"` và có giao dịch `captured` nên đã gán sai `L3A_MOCK_004` (cùng 17 case hoàn tiền khác, đẩy số `canceled_order_paid` lên `28` thay vì `10`) thành `canceled_order_paid` với đề xuất hoàn mới `276.48 BRL`. Sai lầm xuất phát từ việc kiểm `get_payments` mà không kiểm tra `get_refunds` trước cho đơn đã hủy.
+- **Cách sửa & kết quả ở bản cuối (`workflow_sha=a8a203b61bb7`):**
+  1. Bổ sung `refund-agent` và đặt quy tắc định tuyến: mọi đơn `order_status = "canceled"` đều đi qua `refund-agent` (`get_refunds`) trước, chỉ chuyển sang `payment-agent` khi `refunds == []`.
+  2. Trên `L3A_MOCK_004`, `order-agent` gọi `get_order` (`ev_MOCK_9UN_X0lIIRPVBG1Tkzoj3gGt6IfI3FIX`) và `get_order_items` (`ev_MOCK_px-6FHdbeyqRWVgp-tzLCyi3LMIyU3p-`); `refund-agent` gọi `get_refunds` (`ev_MOCK_NGxDudJ-Aw3LA0pX_8fm38dACXqShq4n`) thấy bản ghi `rf_ae86a1be1a1e77d0` đang `status = "pending"`, `amount = 276.48`, `expected_by = 2017-10-02 20:50:12` (lớn hơn `received_at = 2017-09-24T20:50:12Z`, còn trong SLA 15 ngày); `policy-agent` gọi `get_policy(topic="refund_sla")` (`ev_MOCK_Rq0zmSVKzY-IQTaP60UH2N55xrrtqV-S`).
+  3. Kết luận sau khi sửa: `primary_issue = "refund_pending"`, `case_status = "no_action"`, `confidence = 0.94`, `recommended_refund_brl = 0.0`, `resolution_actions = ["INFORM_CUSTOMER_REFUND_EXPECTED_DATE"]`, tránh rủi ro hoàn tiền trùng cho khách.
 
 ## 4. Giới hạn
 
@@ -80,17 +96,19 @@ Bài là **mô phỏng**. Với mỗi phần, nêu một hệ quả cụ thể c
 
 | Phần mô phỏng | Hệ quả cho kết luận |
 |---|---|
-| Dữ liệu theo cấu trúc Olist, có tình huống được tiêm thêm | <điền> |
-| Lời khiếu nại sinh từ mẫu câu | <điền> |
-| Gateway chạy local, lỗi tiêm ngẫu nhiên theo `--fault-rate` | <điền> |
-| Chấm bằng scorer so với đáp án có sẵn | <điền> |
+| Dữ liệu theo cấu trúc Olist, có tình huống được tiêm thêm | Dữ liệu đơn hàng lịch sử 2016–2018 kết hợp các tình huống hoàn tiền, trừ trùng, thu thừa và xung đột ngày giao được sinh bổ sung có cấu trúc sạch và phân bố cân bằng (9–10 case/loại); trên sàn thật, tỷ lệ mất cân bằng lớp cao hơn nhiều và xuất hiện các ngoại lệ nghiệp vụ như hoàn tiền một phần, chargeback hoặc đa tiền tệ khiến bộ luật hiện tại không đủ bao phủ. |
+| Lời khiếu nại sinh từ mẫu câu | Tin nhắn khách đều bằng tiếng Anh, tuân theo vài mẫu câu cố định và luôn kèm sẵn `referenced_order_ids` đúng 1 đơn hàng; vì vậy định tuyến bằng từ khóa (`_is_delivery_complaint`, `_is_refund_status_complaint`) đạt độ chính xác cao trong bài lab nhưng sẽ dễ định tuyến nhầm với tin nhắn thực tế đa ngôn ngữ, sai chính tả, thiếu mã đơn hoặc gộp nhiều khiếu nại trong cùng một ticket. |
+| Gateway chạy local, lỗi tiêm ngẫu nhiên theo `--fault-rate` | Lỗi 503 được tiêm độc lập theo phân phối Bernoulli ở `fault=0.05` và `fault=0.2` với độ trễ `0 ms` trên `127.0.0.1`; trong môi trường phân tán thật, lỗi thường xảy ra theo cụm kéo dài (correlated outage, thundering herd, nghẽn từng dịch vụ riêng biệt), nên `RetryPolicy(max_attempts=3)` có thể không đủ che lỗi nếu không có circuit breaker hoặc hàng đợi xử lý lại bất đồng bộ. |
+| Chấm bằng scorer so với đáp án có sẵn | Scorer đánh giá theo đáp án chuẩn hóa của 11 nhãn `primary_issue`, tổng tiền hoàn và schema JSON, không đo được chất lượng giao tiếp với khách hàng, mức độ ưu tiên SLA hay rủi ro gian lận tinh vi mà nhân viên CSKH thật phải cân nhắc trước khi duyệt hoàn tiền. |
 
 ## 5. Ghi nhận hỗ trợ
 
 AI đã dùng (công cụ, cho phần nào), tài liệu đã đọc, người đã trao đổi:
 
-<điền>
+- **Công cụ AI đã dùng:** Antigravity (Google DeepMind) hỗ trợ thiết lập môi trường (Checkpoint 1), kiểm tra dữ liệu mẫu qua MCP (Checkpoint 2), cấu trúc các hàm agent và verifier trong `src/student_agent/workflow.py` (Checkpoint 3–4), chạy và tổng hợp số liệu thí nghiệm độ bền (Checkpoint 5), rà soát `ARCHITECTURE.md` và báo cáo (Checkpoint 6). Mọi đoạn code trong `workflow.py`, các quyết định phân loại nghiệp vụ và số liệu báo cáo đều đã được đọc hiểu, đối chiếu với `results/runs.csv` và kiểm chứng bằng `day24 validate`, `day24 verify`, `pytest`.
+- **Tài liệu đã đọc:** `README.md`, `CHECKPOINTS.md`, `RUBRIC.md`, `RULES.md`, `SUBMISSION.md`, `docs/GUIDE.md`, `docs/mock-server.md`, `contracts/schemas/l3a-output-v2.schema.json`, `contracts/schemas/trace-event-v1.schema.json`, `src/student_agent/resilience.py`, `src/student_agent/verify.py`.
+- **Người đã trao đổi:** Không có (làm bài cá nhân độc lập).
 
 ## 6. Bonus (nếu làm)
 
-<điền: bài nào, thư mục `advanced/...`, cách chạy, ảnh chụp hoặc GIF, test>
+Không thực hiện phần bonus (MCP Apps / AG-UI); tập trung hoàn thiện và kiểm chứng đầy đủ phần bắt buộc.
